@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.guseva.conference_system.exception.ApplicationStateException;
 import com.guseva.conference_system.exception.DeadlinePassedException;
-import com.guseva.conference_system.exception.InvalidFileException;
+import com.guseva.conference_system.exception.ForbiddenException;
 import com.guseva.conference_system.exception.NotFoundException;
 
 /** Обработчик ошибок */
@@ -40,10 +40,10 @@ public class ApiExceptionHandler {
         return badRequest(errors);
     }
 
-    // Проблема с файлом тезисов относится к полю "file"
-    @ExceptionHandler(InvalidFileException.class)
-    public ProblemDetail invalidFile(InvalidFileException e) {
-        return badRequest(Map.of("file", e.getMessage()));
+    // 403: нет прав на действие или на чужие данные
+    @ExceptionHandler(ForbiddenException.class)
+    public ProblemDetail forbidden(ForbiddenException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
     }
 
     private ProblemDetail badRequest(Map<String, String> errors) {

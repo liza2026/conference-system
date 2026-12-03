@@ -5,13 +5,14 @@ import java.util.List;
 
 import com.guseva.conference_system.entity.ApplicationStatus;
 
-public record ApplicationResponse (
+public record ApplicationResponse(
         Long id,
         String title,
         Short directionId,
         String directionName,
         ApplicationStatus status,
-        String thesisFileName,
+        Long submitterId,
+        ThesisResponse thesis,
         List<AuthorResponse> authors,
         Instant createdAt,
         Instant updatedAt

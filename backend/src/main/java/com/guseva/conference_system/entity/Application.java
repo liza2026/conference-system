@@ -7,6 +7,7 @@ import java.util.List;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -20,7 +21,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 
-/** Заявка на участие в конкурсе. Все данные работы хранятся здесь один раз. */
+/** Заявка на участие в конференции. Все данные работы хранятся здесь один раз. */
 @Entity
 @Table(name = "application")
 public class Application {
@@ -48,11 +49,8 @@ public class Application {
     @Column(nullable = false, length = 20)
     private ApplicationStatus status;
 
-    @Column(name = "thesis_file_name", nullable = false)
-    private String thesisFileName;
-
-    @Column(name = "thesis_file", nullable = false)
-    private byte[] thesisFile;
+    @Embedded
+    private Thesis thesis;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -76,29 +74,52 @@ public class Application {
             String title,
             Direction direction,
             User submitter,
-            String thesisFileName,
-            byte[] thesisFile,
+            Thesis thesis,
             Instant now
     ) {
         this.title = title;
         this.direction = direction;
         this.submitter = submitter;
-        this.thesisFileName = thesisFileName;
-        this.thesisFile = thesisFile;
+        this.thesis = thesis;
         this.status = ApplicationStatus.SUBMITTED;
         this.createdAt = now;
         this.updatedAt = now;
     }
 
-    public void change(String title, Direction direction, Instant now) {
+    /** Изменить заявку: статус становится «изменена». */
+    public void change(String title, Direction direction, Thesis thesis, Instant now) {
         this.title = title;
         this.direction = direction;
+        this.thesis = thesis;
+        this.status = ApplicationStatus.CHANGED;
         this.updatedAt = now;
     }
 
-    public void replaceThesisFile(String fileName, byte[] file) {
-        this.thesisFileName = fileName;
-        this.thesisFile = file;
+    /** Заявку можно менять и отзывать, пока она не отозвана. */
+    public boolean isActive() {
+        return status != ApplicationStatus.WITHDRAWN;
+    }
+
+    public boolean isSubmittedBy(Long userId) {
+        return submitter.getId().equals(userId);
+    }
+
+    /** Пользователь подал заявку или указан среди её авторов. */
+    public boolean isOwnedBy(Long userId) {
+        return isSubmittedBy(userId)
+                || authors.stream().anyMatch(a -> a.getUser().getId().equals(userId));
+    }
+
+    /** Совпадают ли название, направление и тезисы с переданными. */
+    public boolean hasSameContent(String title, Direction direction, Thesis thesis) {
+        return this.title.equals(title)
+                && this.direction.getId().equals(direction.getId())
+                && this.thesis.equals(thesis);
+    }
+
+    /** Совпадает ли список авторов (с учётом порядка) с переданным списком id. */
+    public boolean hasSameAuthors(List<Long> userIds) {
+        return authors.stream().map(a -> a.getUser().getId()).toList().equals(userIds);
     }
 
     public void withdraw(Instant now) {
@@ -142,12 +163,8 @@ public class Application {
         return status;
     }
 
-    public String getThesisFileName() {
-        return thesisFileName;
-    }
-
-    public byte[] getThesisFile() {
-        return thesisFile;
+    public Thesis getThesis() {
+        return thesis;
     }
 
     public Instant getCreatedAt() {

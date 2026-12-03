@@ -1,14 +1,15 @@
 package com.guseva.conference_system.mapper;
 
-import java.util.stream.Collectors;
+import org.springframework.stereotype.Component;
 
 import com.guseva.conference_system.dto.ApplicationResponse;
 import com.guseva.conference_system.dto.AuthorResponse;
+import com.guseva.conference_system.dto.DirectionResponse;
+import com.guseva.conference_system.dto.ThesisResponse;
 import com.guseva.conference_system.entity.Application;
 import com.guseva.conference_system.entity.Author;
-import com.guseva.conference_system.util.FileNames;
-import com.guseva.conference_system.util.PersonNames;
-import org.springframework.stereotype.Component;
+import com.guseva.conference_system.entity.Direction;
+import com.guseva.conference_system.entity.Thesis;
 
 /** Превращает сущности в ответы API */
 @Component
@@ -21,11 +22,21 @@ public class ApplicationMapper {
                 a.getDirection().getId(),
                 a.getDirection().getName(),
                 a.getStatus(),
-                thesisFileName(a),
+                a.getSubmitter().getId(),
+                toResponse(a.getThesis()),
                 a.getAuthors().stream().map(this::toResponse).toList(),
                 a.getCreatedAt(),
                 a.getUpdatedAt()
         );
+    }
+
+    public DirectionResponse toResponse(Direction d) {
+        return new DirectionResponse(d.getId(), d.getName());
+    }
+
+    private ThesisResponse toResponse(Thesis t) {
+        return new ThesisResponse(
+                t.getNovelty(), t.getGoals(), t.getMethods(), t.getResults(), t.getSourcesReview());
     }
 
     private AuthorResponse toResponse(Author a) {
@@ -37,24 +48,5 @@ public class ApplicationMapper {
                 a.getUser().getMiddleName(),
                 a.getUser().getEmail()
         );
-    }
-
-    /**
-     * Имя файла по шаблону:
-     * «номер направления – фамилии и инициалы авторов».
-     */
-    public String thesisFileName(Application a) {
-        String authors = a.getAuthors().stream()
-                .map(author -> PersonNames.shortName(
-                        author.getUser().getLastName(),
-                        author.getUser().getFirstName(),
-                        author.getUser().getMiddleName()
-                ))
-                .collect(Collectors.joining(", "));
-
-        String extension = FileNames.extension(a.getThesisFileName());
-
-        return a.getDirection().getId() + " – " + authors
-                + (extension.isEmpty() ? "" : "." + extension);
     }
 }

@@ -1,133 +1,346 @@
 @baseUrl = http://localhost:8081
+# Любое значение: серверу важно только, чтобы cookie и заголовок совпадали
+@xsrf = dev-xsrf-token
 
-### 1. Создать первого пользователя — Иванова
+# Тестовые пользователи (пароль у всех: Password123)
+#   ivanov@example.com     - участник, подаёт заявки
+#   karpov@example.com     - участник, соавтор Иванова
+#   organizer@example.com  - организатор направлений 2 и 7 (роль выдаётся SQL-запросом, см. шаг 4)
+
+
+### 1. Регистрация: Иванов (если уже есть - ответ 409, это нормально)
 
 POST {{baseUrl}}/api/users
 Content-Type: application/json
+Cookie: XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
 
 {
   "lastName": "Иванов",
   "firstName": "Иван",
   "middleName": "Иванович",
-  "email": "ivanov-{{$uuid}}@mail.ru"
+  "email": "ivanov@example.com",
+  "password": "Password123"
 }
 
-> {%
-    client.global.set("user1", response.body.id);
-%}
 
-
-### 2. Создать второго пользователя — Карпова
+### 2. Регистрация: Карпов
 
 POST {{baseUrl}}/api/users
 Content-Type: application/json
+Cookie: XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
 
 {
   "lastName": "Карпов",
   "firstName": "Кирилл",
   "middleName": null,
-  "email": "karpov-{{$uuid}}@mail.ru"
+  "email": "karpov@example.com",
+  "password": "Password123"
+}
+
+
+### 3. Регистрация: организатор (роль выдаётся на шаге 4)
+
+POST {{baseUrl}}/api/users
+Content-Type: application/json
+Cookie: XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
+{
+  "lastName": "Смирнова",
+  "firstName": "Елена",
+  "middleName": "Петровна",
+  "email": "organizer@example.com",
+  "password": "Password123"
+}
+
+
+### 4. Выдать роль организатора - НЕ HTTP-запрос, выполнить в терминале из папки с docker-compose.yml:
+#
+# docker compose exec db psql -U conference -d conference -c "INSERT INTO direction_user_role (user_id, direction_id, role) SELECT u.id, d.id, 'ORGANIZER' FROM app_user u, (VALUES (2),(7)) AS d(id) WHERE u.email = 'organizer@example.com' ON CONFLICT DO NOTHING;"
+#
+# (имя пользователя и базы - DB_USER и DB_NAME из вашего .env)
+
+
+### 5. Вход: Иванов (сохраняем его id и токен)
+
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Cookie: XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
+{
+  "email": "ivanov@example.com",
+  "password": "Password123"
+}
+
+> {%
+    client.global.set("user1", response.body.id);
+    for (const c of response.headers.valuesOf("Set-Cookie")) {
+        const m = /access_token=([^;]+)/.exec(c);
+        if (m) client.global.set("ivanovToken", m[1]);
+    }
+%}
+
+
+### 6. Вход: Карпов
+
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Cookie: XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
+{
+  "email": "karpov@example.com",
+  "password": "Password123"
 }
 
 > {%
     client.global.set("user2", response.body.id);
+    for (const c of response.headers.valuesOf("Set-Cookie")) {
+        const m = /access_token=([^;]+)/.exec(c);
+        if (m) client.global.set("karpovToken", m[1]);
+    }
 %}
 
 
-### 3. Подать первую заявку (два автора)
+### 7. Вход: организатор
+
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Cookie: XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
+{
+  "email": "organizer@example.com",
+  "password": "Password123"
+}
+
+> {%
+    for (const c of response.headers.valuesOf("Set-Cookie")) {
+        const m = /access_token=([^;]+)/.exec(c);
+        if (m) client.global.set("orgToken", m[1]);
+    }
+%}
+
+
+### 8. Иванов: кто я (проверка входа, должны быть роли)
+
+GET {{baseUrl}}/api/auth/me
+Cookie: access_token={{ivanovToken}}; XSRF-TOKEN={{xsrf}}
+
+
+### 9. Справочник направлений
+
+GET {{baseUrl}}/api/directions
+Cookie: access_token={{ivanovToken}}; XSRF-TOKEN={{xsrf}}
+
+
+### 10. Иванов: подать первую заявку (два автора)
 
 POST {{baseUrl}}/api/applications
-Content-Type: multipart/form-data; boundary=boundary
-
---boundary
-Content-Disposition: form-data; name="data"
 Content-Type: application/json
+Cookie: access_token={{ivanovToken}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
 
 {
   "title": "Разработка математической модели насоса",
   "directionId": 2,
-  "submitterUserId": {{user1}},
   "authors": [
     {"userId": {{user1}}},
     {"userId": {{user2}}}
-  ]
+  ],
+  "thesis": {
+    "novelty": "Предложена модель центробежного насоса, учитывающая кавитацию на переходных режимах.",
+    "goals": "Построить модель и проверить её на экспериментальных данных. Задачи: вывод уравнений, численная реализация, сравнение с экспериментом.",
+    "methods": "Метод конечных объёмов, осреднённые уравнения Навье-Стокса, k-epsilon модель турбулентности.",
+    "results": "Расхождение расчётного напора с экспериментом не превышает 4%.",
+    "sourcesReview": "Проанализировано 25 источников по моделированию лопастных машин за последние 10 лет."
+  }
 }
---boundary
-Content-Disposition: form-data; name="file"; filename="thesis.docx"
-Content-Type: application/octet-stream
-
-Тестовое содержимое файла первой заявки.
---boundary--
 
 > {%
     client.global.set("application1", response.body.id);
 %}
 
 
-### 4. Получить список заявок
+### 11. Иванов: список моих заявок
 
-GET {{baseUrl}}/api/applications
-
-
-### 5. Скачать файл первой заявки
-
-GET {{baseUrl}}/api/applications/{{application1}}/file
+GET {{baseUrl}}/api/applications?sortBy=updatedAt&order=desc
+Cookie: access_token={{ivanovToken}}; XSRF-TOKEN={{xsrf}}
 
 
-### 6. Отозвать первую заявку
+### 12. Иванов: изменить первую заявку, ничего не меняя (статус должен остаться SUBMITTED)
 
-POST {{baseUrl}}/api/applications/{{application1}}/withdraw
-
-
-### 7. Повторно отозвать первую заявку (ожидаем 409)
-
-POST {{baseUrl}}/api/applications/{{application1}}/withdraw
-
-
-### 8. Подать вторую заявку
-
-POST {{baseUrl}}/api/applications
-Content-Type: multipart/form-data; boundary=boundary
-
---boundary
-Content-Disposition: form-data; name="data"
+PUT {{baseUrl}}/api/applications/{{application1}}
 Content-Type: application/json
+Cookie: access_token={{ivanovToken}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
 
 {
-  "title": "Вторая заявка",
+  "title": "Разработка математической модели насоса",
   "directionId": 2,
-  "submitterUserId": {{user1}},
+  "authors": [
+    {"userId": {{user1}}},
+    {"userId": {{user2}}}
+  ],
+  "thesis": {
+    "novelty": "Предложена модель центробежного насоса, учитывающая кавитацию на переходных режимах.",
+    "goals": "Построить модель и проверить её на экспериментальных данных. Задачи: вывод уравнений, численная реализация, сравнение с экспериментом.",
+    "methods": "Метод конечных объёмов, осреднённые уравнения Навье-Стокса, k-epsilon модель турбулентности.",
+    "results": "Расхождение расчётного напора с экспериментом не превышает 4%.",
+    "sourcesReview": "Проанализировано 25 источников по моделированию лопастных машин за последние 10 лет."
+  }
+}
+
+> {%
+    client.test("Без изменений статус остаётся SUBMITTED", function () {
+        client.assert(response.body.status === "SUBMITTED", "Статус: " + response.body.status);
+    });
+%}
+
+
+### 13. Иванов: изменить первую заявку по-настоящему (статус станет CHANGED)
+
+PUT {{baseUrl}}/api/applications/{{application1}}
+Content-Type: application/json
+Cookie: access_token={{ivanovToken}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
+{
+  "title": "Математическая модель центробежного насоса",
+  "directionId": 2,
+  "authors": [
+    {"userId": {{user1}}},
+    {"userId": {{user2}}}
+  ],
+  "thesis": {
+    "novelty": "Предложена модель центробежного насоса, учитывающая кавитацию на переходных режимах.",
+    "goals": "Построить модель и проверить её на экспериментальных данных. Задачи: вывод уравнений, численная реализация, сравнение с экспериментом.",
+    "methods": "Метод конечных объёмов, осреднённые уравнения Навье-Стокса, k-epsilon модель турбулентности.",
+    "results": "Расхождение расчётного напора с экспериментом не превышает 3%.",
+    "sourcesReview": "Проанализировано 25 источников по моделированию лопастных машин за последние 10 лет."
+  }
+}
+
+> {%
+    client.test("После правки статус CHANGED", function () {
+        client.assert(response.body.status === "CHANGED", "Статус: " + response.body.status);
+    });
+%}
+
+
+### 14. Иванов: подать вторую заявку (один автор, направление 7)
+
+POST {{baseUrl}}/api/applications
+Content-Type: application/json
+Cookie: access_token={{ivanovToken}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
+{
+  "title": "Система учёта заявок на научную конференцию",
+  "directionId": 7,
   "authors": [
     {"userId": {{user1}}}
-  ]
+  ],
+  "thesis": {
+    "novelty": "Единая система подачи и экспертизы заявок с разграничением ролей по направлениям.",
+    "goals": "Автоматизировать приём заявок. Задачи: проектирование БД, REST API, веб-интерфейс.",
+    "methods": "Spring Boot, PostgreSQL, React, JWT в HttpOnly-cookie.",
+    "results": "Реализованы подача, изменение, отзыв и просмотр заявок, кабинет организатора.",
+    "sourcesReview": "Рассмотрены существующие системы управления конференциями (OpenConf, EasyChair)."
+  }
 }
---boundary
-Content-Disposition: form-data; name="file"; filename="second-thesis.docx"
-Content-Type: application/octet-stream
-
-Тестовое содержимое файла второй заявки.
---boundary--
 
 > {%
     client.global.set("application2", response.body.id);
 %}
 
 
-### 9. Изменить вторую заявку
+### 15. Иванов: отозвать вторую заявку
 
-PUT {{baseUrl}}/api/applications/{{application2}}
-Content-Type: multipart/form-data; boundary=boundary
+POST {{baseUrl}}/api/applications/{{application2}}/withdraw
+Cookie: access_token={{ivanovToken}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
 
---boundary
-Content-Disposition: form-data; name="data"
+
+### 16. Иванов: повторно отозвать вторую заявку (ожидаем 409)
+
+POST {{baseUrl}}/api/applications/{{application2}}/withdraw
+Cookie: access_token={{ivanovToken}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
+
+### 17. Карпов (соавтор) видит первую заявку (ожидаем 200)
+
+GET {{baseUrl}}/api/applications/{{application1}}
+Cookie: access_token={{karpovToken}}; XSRF-TOKEN={{xsrf}}
+
+
+### 18. Карпов пытается изменить заявку (ожидаем 403)
+
+PUT {{baseUrl}}/api/applications/{{application1}}
 Content-Type: application/json
+Cookie: access_token={{karpovToken}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
 
 {
-  "title": "Новое название работы",
-  "directionId": 7,
-  "submitterUserId": {{user1}},
+  "title": "Попытка соавтора",
+  "directionId": 2,
   "authors": [
+    {"userId": {{user2}}},
     {"userId": {{user1}}}
-  ]
+  ],
+  "thesis": {
+    "novelty": "-",
+    "goals": "-",
+    "methods": "-",
+    "results": "-",
+    "sourcesReview": "-"
+  }
 }
---boundary--
+
+
+### 19. Карпов пытается отозвать заявку (ожидаем 403)
+
+POST {{baseUrl}}/api/applications/{{application1}}/withdraw
+Cookie: access_token={{karpovToken}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
+
+### 20. Организатор: кто я (после шага 4 в ролях есть ORGANIZER)
+
+GET {{baseUrl}}/api/auth/me
+Cookie: access_token={{orgToken}}; XSRF-TOKEN={{xsrf}}
+
+
+### 21. Организатор: мои направления (после шага 4 - направления 2 и 7)
+
+GET {{baseUrl}}/api/organizer/directions
+Cookie: access_token={{orgToken}}; XSRF-TOKEN={{xsrf}}
+
+
+### 22. Организатор: заявки по моим направлениям
+
+GET {{baseUrl}}/api/organizer/applications?sortBy=updatedAt&order=desc
+Cookie: access_token={{orgToken}}; XSRF-TOKEN={{xsrf}}
+
+
+### 23. Организатор: одна заявка целиком
+
+GET {{baseUrl}}/api/organizer/applications/{{application1}}
+Cookie: access_token={{orgToken}}; XSRF-TOKEN={{xsrf}}
+
+
+### 24. Организатор не может отозвать чужую заявку (ожидаем 403)
+
+POST {{baseUrl}}/api/applications/{{application1}}/withdraw
+Cookie: access_token={{orgToken}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
+
+### 25. Участник без роли не может открыть кабинет организатора (ожидаем 403)
+
+GET {{baseUrl}}/api/organizer/applications
+Cookie: access_token={{karpovToken}}; XSRF-TOKEN={{xsrf}}

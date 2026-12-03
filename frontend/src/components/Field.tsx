@@ -10,11 +10,15 @@ interface Props {
 // Подпись + поле ввода (children) + текст ошибки под ним
 export default function Field({ label, required, error, children }: Props) {
   return (
-    <label>
-      {label}
-      {required && ' *'}
-      {children}
-      {error && <span className="field-error">{error}</span>}
-    </label>
+      <label>
+        {label}
+        {required && ' *'}
+        {children}
+        {error && (
+            <span className="field-error" role="alert">
+          {error}
+        </span>
+        )}
+      </label>
   )
 }

@@ -11,8 +11,9 @@ import org.springframework.util.StringUtils;
 
 /**
  * Данные заявки, которые вводит участник.
+ * Подающий заявку не передаётся: сервер берёт его из токена.
  */
-public record ApplicationRequest (
+public record ApplicationRequest(
         @NotBlank
         @Size(max = 500)
         String title,
@@ -20,12 +21,13 @@ public record ApplicationRequest (
         @NotNull
         Short directionId,
 
-        @NotNull
-        Long submitterUserId,
-
         @NotEmpty
         @Size(max = 2)
-        List<@Valid AuthorRequest> authors
+        List<@Valid AuthorRequest> authors,
+
+        @NotNull
+        @Valid
+        ThesisRequest thesis
 ) {
 
     public ApplicationRequest {

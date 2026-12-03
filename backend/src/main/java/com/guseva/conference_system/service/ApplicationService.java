@@ -1,4 +1,3 @@
-
 package com.guseva.conference_system.service;
 
 import java.time.Instant;
@@ -16,19 +15,22 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.guseva.conference_system.dto.ApplicationRequest;
 import com.guseva.conference_system.dto.AuthorRequest;
+import com.guseva.conference_system.dto.ThesisRequest;
 import com.guseva.conference_system.entity.Application;
-import com.guseva.conference_system.entity.ApplicationStatus;
 import com.guseva.conference_system.entity.Direction;
+import com.guseva.conference_system.entity.Thesis;
 import com.guseva.conference_system.entity.User;
 import com.guseva.conference_system.exception.ApplicationStateException;
 import com.guseva.conference_system.exception.DeadlinePassedException;
+import com.guseva.conference_system.exception.ForbiddenException;
 import com.guseva.conference_system.exception.NotFoundException;
 import com.guseva.conference_system.repository.ApplicationRepository;
 import com.guseva.conference_system.repository.DirectionRepository;
 import com.guseva.conference_system.repository.UserRepository;
 
 /**
- * Сервис подачи, изменения и отзыва заявок
+ * Сервис участника: подача, просмотр, изменение и отзыв своих заявок.
+ * Подающий заявку всегда берётся из токена (userId), а не из тела запроса.
  */
 @Service
 @Transactional
@@ -37,6 +39,7 @@ public class ApplicationService {
     private final ApplicationRepository applications;
     private final DirectionRepository directions;
     private final UserRepository users;
+    private final UserRoleService roles;
     private final EntityManager entityManager;
     private final OffsetDateTime deadlineT1;
 
@@ -44,118 +47,85 @@ public class ApplicationService {
             ApplicationRepository applications,
             DirectionRepository directions,
             UserRepository users,
+            UserRoleService roles,
             EntityManager entityManager,
             @Value("${conference.deadline-t1}") OffsetDateTime deadlineT1) {
 
         this.applications = applications;
         this.directions = directions;
         this.users = users;
+        this.roles = roles;
         this.entityManager = entityManager;
         this.deadlineT1 = deadlineT1;
     }
 
-    /**
-     * Подать новую заявку
-     */
-    public Application submit(
-            ApplicationRequest request,
-            String fileName,
-            byte[] file) {
-
+    /** Подать новую заявку. */
+    public Application submit(Long userId, ApplicationRequest request) {
         checkDeadline();
 
         Direction direction = findDirection(request.directionId());
-
-        // найти пользователя, который подаёт заявку
-        User submitter = users.findById(request.submitterUserId())
-                .orElseThrow(() -> new NotFoundException(
-                        "Пользователь " + request.submitterUserId() + " не найден"));
-
-        // найти всех авторов работы
-        List<User> authors = resolveAuthors(request.authors());
-        checkSubmitterIsAuthor(request);
+        User submitter = findUser(userId);
+        List<User> authors = resolveAuthors(userId, request.authors());
 
         Application application = new Application(
-                request.title(),
-                direction,
-                submitter,
-                fileName,
-                file,
-                now()
-        );
-
-        for (User author : authors) {
-            application.addAuthor(author);
-        }
+                request.title(), direction, submitter, toThesis(request.thesis()), now());
+        authors.forEach(application::addAuthor);
 
         return applications.save(application);
     }
 
-    /**
-     * Изменить поданную заявку.
-     * Если fileName == null, прежний файл сохраняется.
-     */
-    public Application update(
-            Long id,
-            ApplicationRequest request,
-            String fileName,
-            byte[] file) {
-
+    /** Изменить заявку (только подающий, до времени Т1). */
+    public Application update(Long userId, Long id, ApplicationRequest request) {
         checkDeadline();
 
-        Application application = findSubmitted(id);
+        Application application = findActive(id);
+        checkSubmitter(application, userId);
 
-        // нельзя менять подающего пользователя
-        if (!application.getSubmitter().getId()
-                .equals(request.submitterUserId())) {
-            throw new ApplicationStateException(
-                    "Нельзя изменить пользователя, подавшего заявку"
-            );
+        List<User> authors = resolveAuthors(userId, request.authors());
+        Direction direction = findDirection(request.directionId());
+        Thesis thesis = toThesis(request.thesis());
+
+        // Ничего не изменилось: статус и дата обновления остаются прежними
+        boolean sameAuthors = application.hasSameAuthors(authors.stream().map(User::getId).toList());
+        if (sameAuthors && application.hasSameContent(request.title(), direction, thesis)) {
+            return application;
         }
 
-        List<User> authors = resolveAuthors(request.authors());
-        checkSubmitterIsAuthor(request);
-
-        application.change(
-                request.title(),
-                findDirection(request.directionId()),
-                now()
-        );
-
-        if (fileName != null) {
-            application.replaceThesisFile(fileName, file);
+        application.change(request.title(), direction, thesis, now());
+        if (!sameAuthors) {
+            syncAuthors(application, authors);
         }
-
-        syncAuthors(application, authors);
-
         return application;
     }
 
-    /**
-     * Отозвать заявку.
-     * Запись не удаляется — меняется только её статус.
-     */
-    public Application withdraw(Long id) {
+    /** Отозвать заявку: запись не удаляется, меняется только статус. */
+    public Application withdraw(Long userId, Long id) {
         checkDeadline();
 
-        Application application = findSubmitted(id);
+        Application application = findActive(id);
+        checkSubmitter(application, userId);
         application.withdraw(now());
-
         return application;
     }
 
-    // Чтение
-
+    /** Заявку видят её участники и организатор её направления. */
     @Transactional(readOnly = true)
-    public Application get(Long id) {
-        return applications.findById(id)
-                .orElseThrow(() ->
-                        new NotFoundException("Заявка " + id + " не найдена"));
+    public Application get(Long userId, Long id) {
+        Application application = applications.findById(id)
+                .orElseThrow(() -> new NotFoundException("Заявка " + id + " не найдена"));
+
+        boolean allowed = application.isOwnedBy(userId)
+                || roles.isOrganizerOf(userId, application.getDirection().getId());
+        if (!allowed) {
+            throw new ForbiddenException("Нет доступа к заявке " + id);
+        }
+        return application;
     }
 
+    /** Список заявок текущего пользователя с поиском и сортировкой. */
     @Transactional(readOnly = true)
-    public List<Application> list() {
-        return applications.findAll();
+    public List<Application> list(Long userId, ApplicationQuery query) {
+        return query.apply(applications.findOwnedBy(userId));
     }
 
     // Вспомогательные методы
@@ -170,86 +140,61 @@ public class ApplicationService {
         }
     }
 
-    private Application findSubmitted(Long id) {
-        Application application = get(id);
+    private Application findActive(Long id) {
+        Application application = applications.findById(id)
+                .orElseThrow(() -> new NotFoundException("Заявка " + id + " не найдена"));
 
-        if (application.getStatus() != ApplicationStatus.SUBMITTED) {
-            throw new ApplicationStateException(
-                    "Заявка " + id + " уже отозвана"
-            );
+        if (!application.isActive()) {
+            throw new ApplicationStateException("Заявка " + id + " уже отозвана");
         }
-
         return application;
+    }
+
+    private void checkSubmitter(Application application, Long userId) {
+        if (!application.isSubmittedBy(userId)) {
+            throw new ForbiddenException("Изменять и отзывать заявку может только подавший её пользователь");
+        }
+    }
+
+    private Thesis toThesis(ThesisRequest t) {
+        return new Thesis(t.novelty(), t.goals(), t.methods(), t.results(), t.sourcesReview());
+    }
+
+    private User findUser(Long id) {
+        return users.findById(id)
+                .orElseThrow(() -> new NotFoundException("Пользователь " + id + " не найден"));
     }
 
     private Direction findDirection(Short id) {
         return directions.findById(id)
-                .orElseThrow(() ->
-                        new NotFoundException("Направление " + id + " не найдено"));
+                .orElseThrow(() -> new NotFoundException("Направление " + id + " не найдено"));
     }
 
-    /**
-     * Получить пользователей, указанных в запросе как авторы.
-     * Порядок пользователей соответствует порядку в запросе.
-     */
-    private List<User> resolveAuthors(List<AuthorRequest> items) {
+    /** Авторы по порядку из запроса. Подающий обязан быть среди авторов, повторов быть не должно. */
+    private List<User> resolveAuthors(Long submitterId, List<AuthorRequest> items) {
         List<User> result = new ArrayList<>();
-        Set<Long> authorIds = new HashSet<>();
+        Set<Long> ids = new HashSet<>();
 
         for (AuthorRequest item : items) {
-            Long userId = item.userId();
-
-            if (userId == null) {
-                throw new ApplicationStateException(
-                        "Необходимо указать пользователя для каждого автора");
-            }
-
-            if (!authorIds.add(userId)) {
+            if (!ids.add(item.userId())) {
                 throw new ApplicationStateException(
                         "Один пользователь не может быть указан автором несколько раз");
             }
-
-            User user = users.findById(userId)
-                    .orElseThrow(() -> new NotFoundException(
-                            "Пользователь " + userId + " не найден"));
-
-            result.add(user);
+            result.add(findUser(item.userId()));
         }
 
+        if (!ids.contains(submitterId)) {
+            throw new ApplicationStateException("Подающий заявку должен быть указан среди авторов");
+        }
         return result;
     }
 
-    /**
-     * Проверить, что пользователь, отправляющий заявку,
-     * указан среди её авторов.
-     */
-    private void checkSubmitterIsAuthor(ApplicationRequest request) {
-        boolean isAuthor = request.authors().stream()
-                .anyMatch(author ->
-                        author.userId().equals(request.submitterUserId()));
-
-        if (!isAuthor) {
-            throw new ApplicationStateException(
-                    "Подающий заявку пользователь должен быть указан среди авторов"
-            );
-        }
-    }
-
-    /**
-     * Заменить список авторов заявки.
-     *
-     * Сначала удаляем старые связи и сбрасываем изменения в БД,
-     * затем добавляем новый список.
-     */
+    /** Заменить список авторов: сначала удаляем старых и сбрасываем в БД, затем добавляем новых. */
     private void syncAuthors(Application application, List<User> authors) {
         while (!application.getAuthors().isEmpty()) {
             application.removeLastAuthor();
         }
-
         entityManager.flush();
-
-        for (User author : authors) {
-            application.addAuthor(author);
-        }
+        authors.forEach(application::addAuthor);
     }
 }

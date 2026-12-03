@@ -1,98 +1,37 @@
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { AuthProvider, useAuth } from './AuthContext'
-import ApplicationList from './pages/ApplicationList'
-import ApplicationForm from './pages/ApplicationForm'
-import Login from './pages/Login'
-import Register from './pages/Register'
+import { Navigate, Route, Routes } from 'react-router-dom'
+import AppHeader from './components/AppHeader'
+import ProtectedRoute from './components/ProtectedRoute'
+import ApplicationFormPage from './pages/ApplicationFormPage'
+import ApplicationsPage from './pages/ApplicationsPage'
+import LoginPage from './pages/LoginPage'
+import OrganizerApplicationPage from './pages/OrganizerApplicationPage'
+import OrganizerApplicationsPage from './pages/OrganizerApplicationsPage'
+import RegisterPage from './pages/RegisterPage'
+import ApplicationViewPage from './pages/ApplicationViewPage'
 
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth()
-  const location = useLocation()
-
-  if (loading) {
-    return <p>Проверка авторизации...</p>
-  }
-
-  if (!user) {
-    return <Navigate to="/login" state={{ from: location }} replace />
-  }
-
-  return children
-}
-
-function AppContent() {
-  const { user, signOut, loading } = useAuth()
-
-  async function handleLogout() {
-    try {
-      await signOut()
-    } catch (error) {
-      console.error('Ошибка выхода:', error)
-    }
-  }
-
+export default function App() {
   return (
     <>
-      <header>
-        <Link to="/">Конкурс НИРС: заявки</Link>
-
-        {!loading && user && (
-          <span>
-            {' '}
-            {user.lastName} {user.firstName}
-            {' '}
-            <button type="button" onClick={handleLogout}>
-              Выйти
-            </button>
-          </span>
-        )}
-      </header>
-
+      <AppHeader />
       <main>
         <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
 
-          <Route
-            path="/"
-            element={
-              <ProtectedRoute>
-                <ApplicationList />
-              </ProtectedRoute>
-            }
-          />
+          <Route path="/" element={<ProtectedRoute><ApplicationsPage /></ProtectedRoute>} />
+          <Route path="/applications/new" element={<ProtectedRoute><ApplicationFormPage /></ProtectedRoute>} />
+          <Route path="/applications/:id/edit" element={<ProtectedRoute><ApplicationFormPage /></ProtectedRoute>} />
+          <Route path="/applications/:id" element={<ProtectedRoute><ApplicationViewPage /></ProtectedRoute>} />
 
+          <Route path="/organizer" element={<ProtectedRoute role="ORGANIZER"><OrganizerApplicationsPage /></ProtectedRoute>} />
           <Route
-            path="/applications/new"
-            element={
-              <ProtectedRoute>
-                <ApplicationForm />
-              </ProtectedRoute>
-            }
-          />
-
-          <Route
-            path="/applications/:id/edit"
-            element={
-              <ProtectedRoute>
-                <ApplicationForm />
-              </ProtectedRoute>
-            }
+            path="/organizer/applications/:id"
+            element={<ProtectedRoute role="ORGANIZER"><OrganizerApplicationPage /></ProtectedRoute>}
           />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
     </>
-  )
-}
-
-export default function App() {
-  return (
-    <BrowserRouter>
-      <AuthProvider>
-        <AppContent />
-      </AuthProvider>
-    </BrowserRouter>
   )
 }
