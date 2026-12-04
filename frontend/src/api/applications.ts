@@ -1,4 +1,4 @@
-import type { Application, ApplicationInput, Direction, ListParams } from '../types'
+import type { Application, ApplicationInput, Direction, ListParams, ModerationDecision } from '../types'
 import { http } from './http'
 
 function toQuery(params: ListParams): string {
@@ -35,3 +35,6 @@ export const getOrganizerApplication = (id: number) =>
   http<Application>(`/api/organizer/applications/${id}`)
 
 export const getOrganizerDirections = () => http<Direction[]>('/api/organizer/directions')
+
+export const decideApplication = (id: number, data: { decision: ModerationDecision; comment: string }) =>
+  http<Application>(`/api/organizer/applications/${id}/decision`, { method: 'POST', body: data })

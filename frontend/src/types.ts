@@ -1,5 +1,6 @@
-export type Status = 'SUBMITTED' | 'CHANGED' | 'WITHDRAWN'
+export type Status = 'SUBMITTED' | 'CHANGED' | 'REVISION' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN'
 export type Role = 'PARTICIPANT' | 'ORGANIZER' | 'EXPERT'
+export type ModerationDecision = 'APPROVED' | 'REJECTED' | 'REVISION'
 
 export interface AuthUser {
   id: number
@@ -47,6 +48,7 @@ export interface Application {
   authors: Author[]
   createdAt: string
   updatedAt: string
+  organizerComment: string | null
 }
 
 /** Данные для подачи и изменения заявки. Подающего сервер берёт из токена. */

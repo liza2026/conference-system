@@ -3,6 +3,9 @@ import type { Status } from '../types'
 const STATUS_TEXT: Record<Status, string> = {
   SUBMITTED: 'Подана',
   CHANGED: 'Изменена',
+  REVISION: 'На доработке',
+  APPROVED: 'Утверждена',
+  REJECTED: 'Отклонена',
   WITHDRAWN: 'Отозвана',
 }
 

@@ -81,6 +81,11 @@ public class ApplicationService {
         Application application = findActive(id);
         checkSubmitter(application, userId);
 
+        if (!application.isEditableByAuthor()) {
+            throw new ApplicationStateException(
+                    "Заявка уже рассмотрена организатором, изменить её нельзя");
+        }
+
         List<User> authors = resolveAuthors(userId, request.authors());
         Direction direction = findDirection(request.directionId());
         Thesis thesis = toThesis(request.thesis());

@@ -52,6 +52,10 @@ public class Application {
     @Embedded
     private Thesis thesis;
 
+    /** Комментарий организатора к последнему решению. */
+    @Column(name = "organizer_comment", columnDefinition = "TEXT")
+    private String organizerComment;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -98,6 +102,20 @@ public class Application {
     /** Заявку можно менять и отзывать, пока она не отозвана. */
     public boolean isActive() {
         return status != ApplicationStatus.WITHDRAWN;
+    }
+
+    /** Автор может менять заявку, пока организатор не принял по ней окончательное решение. */
+    public boolean isEditableByAuthor() {
+        return status == ApplicationStatus.SUBMITTED
+                || status == ApplicationStatus.CHANGED
+                || status == ApplicationStatus.REVISION;
+    }
+
+    /** Решение организатора: утверждена, отклонена или отправлена на доработку. */
+    public void moderate(ApplicationStatus decision, String comment, Instant now) {
+        this.status = decision;
+        this.organizerComment = comment;
+        this.updatedAt = now;
     }
 
     public boolean isSubmittedBy(Long userId) {
@@ -177,5 +195,9 @@ public class Application {
 
     public List<Author> getAuthors() {
         return authors;
+    }
+
+    public String getOrganizerComment() {
+        return organizerComment;
     }
 }

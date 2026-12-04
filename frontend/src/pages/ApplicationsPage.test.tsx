@@ -99,4 +99,35 @@ describe('ApplicationsPage', () => {
     await screen.findByText('Математическая модель насоса')
     expect(screen.queryByRole('button', { name: /Отозвать заявку/ })).not.toBeInTheDocument()
   })
+
+    it('название работы и «Посмотреть» ведут на страницу заявки, «Изменить» в списке нет', async () => {
+    login()
+    server.use(http.get('*/api/applications', () => HttpResponse.json([application()])))
+    renderApp(<ApplicationsPage />)
+
+    expect(await screen.findByRole('link', { name: 'Математическая модель насоса' })).toHaveAttribute(
+      'href',
+      '/applications/10',
+    )
+    expect(screen.getByRole('link', { name: 'Посмотреть заявку 10' })).toHaveAttribute('href', '/applications/10')
+    expect(screen.queryByRole('link', { name: /Изменить/ })).not.toBeInTheDocument()
+  })
+
+  it('соавтор может посмотреть чужую заявку', async () => {
+    login()
+    server.use(http.get('*/api/applications', () => HttpResponse.json([application({ submitterId: 99 })])))
+    renderApp(<ApplicationsPage />)
+
+    expect(await screen.findByRole('link', { name: 'Посмотреть заявку 10' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Отозвать заявку/ })).not.toBeInTheDocument()
+  })
+
+  it('отозванную заявку можно посмотреть, но нельзя отозвать ещё раз', async () => {
+    login()
+    server.use(http.get('*/api/applications', () => HttpResponse.json([application({ status: 'WITHDRAWN' })])))
+    renderApp(<ApplicationsPage />)
+
+    expect(await screen.findByRole('link', { name: 'Посмотреть заявку 10' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Отозвать заявку/ })).not.toBeInTheDocument()
+  })
 })

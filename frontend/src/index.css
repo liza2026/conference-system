@@ -287,6 +287,38 @@ textarea[aria-invalid='true'] {
   color: #555;
 }
 
+.badge-revision {
+  background: #ffe0b2;
+  color: #7a3e00;
+}
+.badge-approved {
+  background: #d4f4dd;
+  color: #14532d;
+}
+.badge-rejected {
+  background: #fde2e2;
+  color: #8a1c1c;
+}
+
+.comment-note {
+  margin: 16px 0;
+  padding: 12px 16px;
+  border-left: 4px solid var(--primary-dark);
+  background: var(--head);
+  border-radius: 6px;
+}
+.comment-note h3 {
+  margin: 0 0 6px;
+}
+.comment-note p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.moderation {
+  margin-top: 24px;
+}
+
 .overlay {
   position: fixed;
   inset: 0;

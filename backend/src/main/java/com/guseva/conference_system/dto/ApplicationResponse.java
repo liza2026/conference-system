@@ -15,6 +15,7 @@ public record ApplicationResponse(
         ThesisResponse thesis,
         List<AuthorResponse> authors,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        String organizerComment
 ) {
 }

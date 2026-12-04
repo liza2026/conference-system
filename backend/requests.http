@@ -344,3 +344,69 @@ X-XSRF-TOKEN: {{xsrf}}
 
 GET {{baseUrl}}/api/organizer/applications
 Cookie: access_token={{karpovToken}}; XSRF-TOKEN={{xsrf}}
+
+
+### 26. Организатор: на доработку без комментария (ожидаем 409)
+
+POST {{baseUrl}}/api/organizer/applications/{{application1}}/decision
+Content-Type: application/json
+Cookie: access_token={{orgToken}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
+{ "decision": "REVISION" }
+
+
+### 27. Организатор: отправить на доработку с комментарием (статус REVISION)
+
+POST {{baseUrl}}/api/organizer/applications/{{application1}}/decision
+Content-Type: application/json
+Cookie: access_token={{orgToken}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
+{ "decision": "REVISION", "comment": "Уточните цель работы" }
+
+
+### 28. Иванов правит заявку после доработки (статус CHANGED)
+
+PUT {{baseUrl}}/api/applications/{{application1}}
+Content-Type: application/json
+Cookie: access_token={{ivanovToken}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
+{
+  "title": "Математическая модель центробежного насоса",
+  "directionId": 2,
+  "authors": [ {"userId": {{user1}}}, {"userId": {{user2}}} ],
+  "thesis": {
+    "novelty": "Предложена модель центробежного насоса, учитывающая кавитацию на переходных режимах.",
+    "goals": "Построить и проверить модель кавитации на экспериментальных данных.",
+    "methods": "Метод конечных объёмов, осреднённые уравнения Навье-Стокса.",
+    "results": "Расхождение расчётного напора с экспериментом не превышает 3%.",
+    "sourcesReview": "Проанализировано 25 источников по моделированию лопастных машин."
+  }
+}
+
+
+### 29. Организатор: утвердить
+
+POST {{baseUrl}}/api/organizer/applications/{{application1}}/decision
+Content-Type: application/json
+Cookie: access_token={{orgToken}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
+{ "decision": "APPROVED" }
+
+
+### 30. Иванов пытается править утверждённую заявку (ожидаем 409)
+
+PUT {{baseUrl}}/api/applications/{{application1}}
+Content-Type: application/json
+Cookie: access_token={{ivanovToken}}; XSRF-TOKEN={{xsrf}}
+X-XSRF-TOKEN: {{xsrf}}
+
+{
+  "title": "Правка после утверждения",
+  "directionId": 2,
+  "authors": [ {"userId": {{user1}}}, {"userId": {{user2}}} ],
+  "thesis": { "novelty": "-", "goals": "-", "methods": "-", "results": "-", "sourcesReview": "-" }
+}

@@ -26,7 +26,8 @@ public class ApplicationMapper {
                 toResponse(a.getThesis()),
                 a.getAuthors().stream().map(this::toResponse).toList(),
                 a.getCreatedAt(),
-                a.getUpdatedAt()
+                a.getUpdatedAt(),
+                a.getOrganizerComment()
         );
     }
 
