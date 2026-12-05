@@ -39,7 +39,7 @@ async function waitForBackend() {
 export default async function globalSetup() {
   if (!usesOwnStack) return
 
-  console.log('Поднимаю тестовый стек (первый раз сборка займёт несколько минут)...')
+  console.log('Поднимается тестовый стек...')
   if (!keepStack) {
     execSync(compose('down -v --remove-orphans'), { cwd: '..', stdio: 'inherit' })
   }

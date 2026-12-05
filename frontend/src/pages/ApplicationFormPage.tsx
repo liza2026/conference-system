@@ -104,8 +104,9 @@ export default function ApplicationFormPage() {
   })
 
   if (!user) return null
-  if (editing && existing.isLoading) return <p>Загрузка...</p>
+  if ((editing && existing.isLoading) || directions.isLoading) return <p>Загрузка...</p>
   if (editing && existing.error) return <p className="error" role="alert">{existing.error.message}</p>
+  if (directions.error) return <p className="error" role="alert">{directions.error.message}</p>
 
   return (
     <div className="narrow">

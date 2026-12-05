@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { Route, Routes } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { application, participant } from '../test/fixtures'
@@ -95,5 +95,28 @@ describe('ApplicationFormPage', () => {
     renderApp(page, '/applications/new')
     await userEvent.click(await screen.findByRole('link', { name: 'Отменить' }))
     expect(await screen.findByText('список заявок')).toBeInTheDocument()
+  })
+
+    it.each([
+    ['направления приходят позже заявки', 150, 0],
+    ['направления приходят раньше заявки', 0, 150],
+  ])('при изменении выбрано направление заявки, если %s', async (_name, directionsDelay, applicationDelay) => {
+    server.use(
+      http.get('*/api/auth/me', () => HttpResponse.json(participant)),
+      http.get('*/api/directions', async () => {
+        await delay(directionsDelay)
+        return HttpResponse.json([
+          { id: 1, name: 'Электронные устройства' },
+          { id: 2, name: 'Прогрессивные технологии' },
+        ])
+      }),
+      http.get('*/api/applications/10', async () => {
+        await delay(applicationDelay)
+        return HttpResponse.json(application({ directionId: 2 }))
+      }),
+    )
+    renderApp(page, '/applications/10/edit')
+
+    expect(await screen.findByLabelText(/Направление/)).toHaveValue('2')
   })
 })

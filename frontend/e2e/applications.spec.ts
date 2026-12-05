@@ -33,6 +33,8 @@ test('подача, поиск, изменение и отзыв заявки', 
 
   // Изменение без правок: статус остаётся «Подана»
   await page.getByRole('link', { name: /Изменить заявку/ }).click()
+  await page.reload()
+  await expect(page.getByLabel(/Направление/)).toHaveValue('2')
   await expect(page.getByLabel(/Название работы/)).toHaveValue('Модель насоса')
   await page.getByRole('button', { name: 'Сохранить' }).click()
   await expect(page.getByRole('cell', { name: 'Модель насоса' })).toBeVisible()
