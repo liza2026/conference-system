@@ -9,10 +9,20 @@ import StatusBadge from '../components/StatusBadge'
 import ThesisView from '../components/ThesisView'
 import type { ModerationDecision } from '../types'
 
-/** Заявка целиком и решение организатора: утвердить, отправить на доработку или отклонить. */
+const DECISIONS: { value: ModerationDecision; label: string; icon: typeof faCheck }[] = [
+  { value: 'APPROVED', label: 'Утвердить', icon: faCheck },
+  { value: 'REVISION', label: 'На доработку', icon: faPen },
+  { value: 'REJECTED', label: 'Отклонить', icon: faXmark },
+]
+
+/** Для доработки и отказа автору нужно объяснить, что не так */
+const requiresComment = (decision: ModerationDecision) => decision !== 'APPROVED'
+
+/** Заявка целиком и решение организатора: выбрать статус, при необходимости оставить комментарий, сохранить */
 export default function OrganizerApplicationPage() {
   const { id } = useParams()
   const queryClient = useQueryClient()
+  const [decision, setDecision] = useState<ModerationDecision | null>(null)
   const [comment, setComment] = useState('')
   const [formError, setFormError] = useState('')
 
@@ -21,10 +31,14 @@ export default function OrganizerApplicationPage() {
     queryFn: () => getOrganizerApplication(Number(id)),
   })
 
-  const decide = useMutation({
-    mutationFn: (decision: ModerationDecision) =>
-      decideApplication(Number(id), { decision, comment: comment.trim() }),
+  const save = useMutation({
+    mutationFn: (chosen: ModerationDecision) =>
+      decideApplication(Number(id), {
+        decision: chosen,
+        comment: requiresComment(chosen) ? comment.trim() : '',
+      }),
     onSuccess: async () => {
+      setDecision(null)
       setComment('')
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['organizer-application'] }),
@@ -35,13 +49,20 @@ export default function OrganizerApplicationPage() {
     },
   })
 
-  function submit(decision: ModerationDecision) {
+  function choose(chosen: ModerationDecision) {
+    setDecision(chosen)
     setFormError('')
-    if (decision !== 'APPROVED' && comment.trim() === '') {
-      setFormError('Опишите, что нужно исправить или почему заявка отклонена')
+    if (!requiresComment(chosen)) setComment('')
+  }
+
+  function submit() {
+    if (!decision) return
+    if (requiresComment(decision) && comment.trim() === '') {
+      setFormError('Оставьте комментарий к работе: автор должен знать, что не так')
       return
     }
-    decide.mutate(decision)
+    setFormError('')
+    save.mutate(decision)
   }
 
   if (isLoading) return <p>Загрузка...</p>
@@ -79,30 +100,44 @@ export default function OrganizerApplicationPage() {
           <p>Заявка отозвана автором, рассматривать её нельзя.</p>
         ) : (
           <>
-            <label>
-              Комментарий организатора
-              <textarea
-                rows={4}
-                maxLength={2000}
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-              />
-              <small>Обязателен, если заявка отклоняется или отправляется на доработку.</small>
-            </label>
+            <div className="decision-options" role="group" aria-label="Решение">
+              {DECISIONS.map((d) => {
+                const selected = decision === d.value
+                return (
+                  <button
+                    key={d.value}
+                    type="button"
+                    aria-pressed={selected}
+                    className={selected ? (d.value === 'REJECTED' ? 'danger' : '') : 'secondary'}
+                    onClick={() => choose(d.value)}
+                  >
+                    <FontAwesomeIcon icon={d.icon} /> {d.label}
+                  </button>
+                )
+              })}
+            </div>
+            <p className="hint">Для «На доработку» и «Отклонить» нужно будет оставить комментарий.</p>
 
-            {(formError || decide.error) && (
-              <p className="error" role="alert">{formError || decide.error?.message}</p>
+            {decision && requiresComment(decision) && (
+              <label>
+                Оставьте комментарий к работе
+                <textarea
+                  rows={4}
+                  maxLength={2000}
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                />
+                <small>Автор увидит его в заявке.</small>
+              </label>
             )}
 
-            <p className="actions">
-              <button type="button" disabled={decide.isPending} onClick={() => submit('APPROVED')}>
-                <FontAwesomeIcon icon={faCheck} /> Утвердить
-              </button>{' '}
-              <button type="button" className="secondary" disabled={decide.isPending} onClick={() => submit('REVISION')}>
-                <FontAwesomeIcon icon={faPen} /> На доработку
-              </button>{' '}
-              <button type="button" className="danger" disabled={decide.isPending} onClick={() => submit('REJECTED')}>
-                <FontAwesomeIcon icon={faXmark} /> Отклонить
+            {(formError || save.error) && (
+              <p className="error" role="alert">{formError || save.error?.message}</p>
+            )}
+
+            <p>
+              <button type="button" disabled={!decision || save.isPending} onClick={submit}>
+                Сохранить решение
               </button>
             </p>
           </>

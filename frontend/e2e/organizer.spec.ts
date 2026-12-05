@@ -55,7 +55,7 @@ test('доработка: организатор возвращает заявк
   // Без комментария отправить на доработку нельзя
   await openAsOrganizer(org.page, title)
   await decide(org.page, 'На доработку')
-  await expect(org.page.getByRole('alert')).toContainText('Опишите, что нужно исправить')
+  await expect(org.page.getByRole('alert')).toContainText('Оставьте комментарий к работе')
 
   await decide(org.page, 'На доработку', 'Уточните цель работы')
   await expect(org.page.getByText('На доработке', { exact: true })).toBeVisible()
@@ -91,7 +91,7 @@ test('отказ: причина обязательна, её видят оба 
 
   await openAsOrganizer(org.page, title)
   await decide(org.page, 'Отклонить')
-  await expect(org.page.getByRole('alert')).toContainText('почему заявка отклонена')
+  await expect(org.page.getByRole('alert')).toContainText('Оставьте комментарий к работе')
 
   await decide(org.page, 'Отклонить', 'Работа не по теме направления')
   await expect(org.page.getByText('Отклонена', { exact: true })).toBeVisible()

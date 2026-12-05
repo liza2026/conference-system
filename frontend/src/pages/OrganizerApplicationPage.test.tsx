@@ -38,10 +38,13 @@ async function setup(initial: Application = application()) {
   return sent
 }
 
-const commentField = () => screen.getByLabelText(/Комментарий организатора/)
+const choose = (label: string) => userEvent.click(screen.getByRole('button', { name: new RegExp(label) }))
+const save = () => userEvent.click(screen.getByRole('button', { name: 'Сохранить решение' }))
+const commentField = () => screen.getByLabelText(/Оставьте комментарий/)
+const queryCommentField = () => screen.queryByLabelText(/Оставьте комментарий/)
 
 describe('OrganizerApplicationPage: решение по заявке', () => {
-  it('показывает заявку, тезисы и три кнопки решения', async () => {
+  it('показывает заявку, три варианта решения и неактивную кнопку «Сохранить решение»', async () => {
     await setup()
 
     expect(screen.getByText('Подана')).toBeInTheDocument()
@@ -49,31 +52,51 @@ describe('OrganizerApplicationPage: решение по заявке', () => {
     expect(screen.getByRole('button', { name: /Утвердить/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /На доработку/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Отклонить/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Сохранить решение' })).toBeDisabled()
+    expect(screen.getByText(/нужно будет оставить комментарий/)).toBeInTheDocument()
+    expect(queryCommentField()).not.toBeInTheDocument()
   })
 
-  it('на доработку без комментария нельзя: ошибка и запрос не уходит', async () => {
+  it('выбор решения подсвечивается и ничего не отправляет', async () => {
     const sent = await setup()
 
-    await userEvent.click(screen.getByRole('button', { name: /На доработку/ }))
+    await choose('Утвердить')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Опишите, что нужно исправить')
+    expect(screen.getByRole('button', { name: /Утвердить/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /Отклонить/ })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'Сохранить решение' })).toBeEnabled()
     expect(sent).toEqual([])
   })
 
-  it('отклонить без комментария нельзя', async () => {
+  it('поле комментария появляется для «На доработку» и «Отклонить» и исчезает для «Утвердить»', async () => {
+    await setup()
+
+    await choose('На доработку')
+    expect(commentField()).toBeInTheDocument()
+
+    await choose('Отклонить')
+    expect(commentField()).toBeInTheDocument()
+
+    await choose('Утвердить')
+    expect(queryCommentField()).not.toBeInTheDocument()
+  })
+
+  it.each(['На доработку', 'Отклонить'])('«%s» без комментария сохранить нельзя', async (label) => {
     const sent = await setup()
 
-    await userEvent.click(screen.getByRole('button', { name: /Отклонить/ }))
+    await choose(label)
+    await save()
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('почему заявка отклонена')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Оставьте комментарий к работе')
     expect(sent).toEqual([])
   })
 
   it('комментарий из одних пробелов не считается комментарием', async () => {
     const sent = await setup()
 
+    await choose('Отклонить')
     await userEvent.type(commentField(), '   ')
-    await userEvent.click(screen.getByRole('button', { name: /Отклонить/ }))
+    await save()
 
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(sent).toEqual([])
@@ -82,31 +105,47 @@ describe('OrganizerApplicationPage: решение по заявке', () => {
   it('утвердить можно без комментария', async () => {
     const sent = await setup()
 
-    await userEvent.click(screen.getByRole('button', { name: /Утвердить/ }))
+    await choose('Утвердить')
+    await save()
 
     expect(await screen.findByText('Утверждена')).toBeInTheDocument()
     expect(sent).toEqual([{ decision: 'APPROVED', comment: '' }])
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('на доработку с комментарием: решение уходит, статус и комментарий обновляются, поле очищается', async () => {
+  it('набранный комментарий не отправляется, если решение сменили на «Утвердить»', async () => {
     const sent = await setup()
 
+    await choose('На доработку')
+    await userEvent.type(commentField(), 'Нужны правки')
+    await choose('Утвердить')
+    await save()
+
+    expect(await screen.findByText('Утверждена')).toBeInTheDocument()
+    expect(sent).toEqual([{ decision: 'APPROVED', comment: '' }])
+  })
+
+  it('на доработку с комментарием: решение уходит, статус и комментарий обновляются, форма сбрасывается', async () => {
+    const sent = await setup()
+
+    await choose('На доработку')
     await userEvent.type(commentField(), '  Уточните цель работы  ')
-    await userEvent.click(screen.getByRole('button', { name: /На доработку/ }))
+    await save()
 
     expect(await screen.findByText('На доработке')).toBeInTheDocument()
     expect(sent).toEqual([{ decision: 'REVISION', comment: 'Уточните цель работы' }])
     expect(await screen.findByRole('heading', { name: 'Комментарий организатора' })).toBeInTheDocument()
     expect(screen.getByText('Уточните цель работы')).toBeInTheDocument()
-    expect(commentField()).toHaveValue('')
+    expect(queryCommentField()).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Сохранить решение' })).toBeDisabled()
   })
 
   it('отклонить с комментарием', async () => {
     const sent = await setup()
 
+    await choose('Отклонить')
     await userEvent.type(commentField(), 'Не по теме конференции')
-    await userEvent.click(screen.getByRole('button', { name: /Отклонить/ }))
+    await save()
 
     expect(await screen.findByText('Отклонена')).toBeInTheDocument()
     expect(sent).toEqual([{ decision: 'REJECTED', comment: 'Не по теме конференции' }])
@@ -115,8 +154,9 @@ describe('OrganizerApplicationPage: решение по заявке', () => {
   it('решение можно изменить: утверждённую заявку можно отклонить', async () => {
     const sent = await setup(application({ status: 'APPROVED' }))
 
+    await choose('Отклонить')
     await userEvent.type(commentField(), 'Нашли ошибку в методах')
-    await userEvent.click(screen.getByRole('button', { name: /Отклонить/ }))
+    await save()
 
     expect(await screen.findByText('Отклонена')).toBeInTheDocument()
     expect(sent).toEqual([{ decision: 'REJECTED', comment: 'Нашли ошибку в методах' }])
@@ -133,8 +173,9 @@ describe('OrganizerApplicationPage: решение по заявке', () => {
       ),
     )
 
+    await choose('На доработку')
     await userEvent.type(commentField(), 'Нужны правки')
-    await userEvent.click(screen.getByRole('button', { name: /На доработку/ }))
+    await save()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Приём заявок закончен')
     expect(screen.getByText('Подана')).toBeInTheDocument()
@@ -147,13 +188,14 @@ describe('OrganizerApplicationPage: решение по заявке', () => {
     expect(screen.getByText('Старый комментарий')).toBeInTheDocument()
   })
 
-  it('отозванную заявку рассмотреть нельзя: кнопок нет', async () => {
+  it('отозванную заявку рассмотреть нельзя: вариантов решения нет', async () => {
     await setup(application({ status: 'WITHDRAWN' }))
 
     expect(screen.getByText('Заявка отозвана автором, рассматривать её нельзя.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Утвердить/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /На доработку/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Отклонить/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Сохранить решение' })).not.toBeInTheDocument()
   })
 
   it('чужое направление: показывает ошибку сервера вместо заявки', async () => {

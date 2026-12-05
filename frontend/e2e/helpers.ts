@@ -116,8 +116,9 @@ export async function openAsOrganizer(page: Page, title: string) {
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
 }
 
-/** Решение организатора на странице заявки. Комментарий вводится, если он нужен */
+/** Решение организатора: выбрать вариант, при необходимости написать комментарий, сохранить */
 export async function decide(page: Page, button: 'Утвердить' | 'На доработку' | 'Отклонить', comment?: string) {
-  if (comment) await page.getByLabel(/Комментарий организатора/).fill(comment)
   await page.getByRole('button', { name: button }).click()
+  if (comment) await page.getByLabel(/Оставьте комментарий/).fill(comment)
+  await page.getByRole('button', { name: 'Сохранить решение' }).click()
 }

@@ -115,7 +115,8 @@ td button {
 }
 
 /* Форма */
-form label {
+form label,
+.moderation label {
   display: block;
   margin: 10px 0;
 }
@@ -215,7 +216,8 @@ button:disabled {
 td.actions {
   white-space: nowrap;
 }
-form textarea {
+form textarea,
+.moderation textarea {
   display: block;
   width: 100%;
   padding: 8px;
@@ -317,6 +319,21 @@ textarea[aria-invalid='true'] {
 
 .moderation {
   margin-top: 24px;
+}
+.moderation small {
+  display: block;
+  margin-top: 4px;
+}
+.decision-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+.moderation .hint {
+  margin: 4px 0 12px;
+  font-size: 0.9rem;
+  opacity: 0.8;
 }
 
 .overlay {
