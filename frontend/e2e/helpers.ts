@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process'
 import { expect } from '@playwright/test'
 import type { Browser, Page } from '@playwright/test'
+import { compose, STACK, usesOwnStack } from './stack'
 
 export const PASSWORD = 'password123'
 
@@ -48,12 +49,14 @@ export async function fillApplication(page: Page, title: string, direction = '2'
 
 /** Выдать пользователю роль организатора направления (напрямую в БД: администрирования пока нет) */
 export function grantOrganizer(email: string, directionId: number) {
-  const user = process.env.DB_USER ?? 'conference'
-  const db = process.env.DB_NAME ?? 'conference'
   const sql =
     `INSERT INTO direction_user_role (user_id, direction_id, role) ` +
     `SELECT id, ${directionId}, 'ORGANIZER' FROM app_user WHERE email = '${email}'`
-  execSync(`docker compose exec -T db psql -U ${user} -d ${db} -c "${sql}"`, { cwd: '..', stdio: 'pipe' })
+  const command = usesOwnStack
+    ? compose(`exec -T db psql -U ${STACK.dbUser} -d ${STACK.dbName} -c "${sql}"`)
+    : `docker compose exec -T db psql -U ${process.env.DB_USER ?? 'conference'} ` +
+      `-d ${process.env.DB_NAME ?? 'conference'} -c "${sql}"`
+  execSync(command, { cwd: '..', stdio: 'pipe' })
 }
 
 interface NewUserOptions {

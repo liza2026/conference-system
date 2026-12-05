@@ -1,0 +1,38 @@
+# Отдельный стек для e2e-тестов
+name: conference-e2e
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: e2e
+      POSTGRES_USER: e2e
+      POSTGRES_PASSWORD: e2e-password
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U e2e -d e2e"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/e2e
+      DB_NAME: e2e
+      DB_USER: e2e
+      DB_PASSWORD: e2e-password
+      DEADLINE_T1: "2099-12-31T23:59:59+03:00"
+      OAUTH_ISSUER: http://localhost:8082
+      COOKIE_SECURE: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8082:80"
+    depends_on:
+      - backend
