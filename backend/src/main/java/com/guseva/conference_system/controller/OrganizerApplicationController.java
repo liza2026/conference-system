@@ -8,6 +8,7 @@ import com.guseva.conference_system.security.CurrentUser;
 import com.guseva.conference_system.service.ApplicationQuery;
 import com.guseva.conference_system.service.OrganizerApplicationService;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -55,5 +56,12 @@ public class OrganizerApplicationController {
                                       Authentication authentication) {
         return mapper.toResponse(service.moderate(
                 CurrentUser.id(authentication), id, request.decision(), request.comment()));
+    }
+
+    /** Удалить отозванную заявку своего направления. */
+    @DeleteMapping("/applications/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long id, Authentication authentication) {
+        service.deleteWithdrawn(CurrentUser.id(authentication), id);
     }
 }

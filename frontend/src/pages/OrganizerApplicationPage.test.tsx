@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { Route, Routes } from 'react-router-dom'
@@ -213,5 +213,55 @@ describe('OrganizerApplicationPage: решение по заявке', () => {
     )
 
     expect(await screen.findByRole('alert')).toHaveTextContent('которым вы не руководите')
+  })
+})
+
+describe('OrganizerApplicationPage: удаление отозванной заявки', () => {
+  function setupDeletion(status: Status = 'WITHDRAWN') {
+    const deleted: string[] = []
+    server.use(
+      http.get('*/api/auth/me', () => HttpResponse.json(organizer)),
+      http.get('*/api/organizer/applications/10', () => HttpResponse.json(application({ status }))),
+      http.delete('*/api/organizer/applications/10', () => {
+        deleted.push('10')
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderApp(
+      <Routes>
+        <Route path="/organizer" element={<p>список заявок</p>} />
+        <Route path="/organizer/applications/:id" element={<OrganizerApplicationPage />} />
+      </Routes>,
+      '/organizer/applications/10',
+    )
+    return deleted
+  }
+
+  it('у отозванной заявки есть «Удалить заявку», отмена ничего не удаляет', async () => {
+    const deleted = setupDeletion()
+
+    await userEvent.click(await screen.findByRole('button', { name: /Удалить заявку/ }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Отмена' }))
+
+    expect(deleted).toEqual([])
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText('Заявка отозвана автором, рассматривать её нельзя.')).toBeInTheDocument()
+  })
+
+  it('подтверждение удаляет заявку и возвращает к списку', async () => {
+    const deleted = setupDeletion()
+
+    await userEvent.click(await screen.findByRole('button', { name: /Удалить заявку/ }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }))
+
+    expect(await screen.findByText('список заявок')).toBeInTheDocument()
+    expect(deleted).toEqual(['10'])
+  })
+
+  it('у действующей заявки кнопки удаления нет', async () => {
+    setupDeletion('SUBMITTED')
+
+    await screen.findByRole('button', { name: /Утвердить/ })
+    expect(screen.queryByRole('button', { name: /Удалить заявку/ })).not.toBeInTheDocument()
   })
 })

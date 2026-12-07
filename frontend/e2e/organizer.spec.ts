@@ -125,3 +125,37 @@ test('организатор видит только свои направлен
   await expect(org.page.getByRole('alert')).toContainText('которым вы не руководите')
   await expect(org.page.getByRole('heading', { name: foreignTitle })).toHaveCount(0)
 })
+
+test('организатор удаляет отозванную заявку; действующую удалить нельзя', async ({ browser }) => {
+  const title = uniqueTitle('Удаление')
+  const author = await newUser(browser, 'author')
+  await submitApplication(author.page, title)
+  const org = await newUser(browser, 'org', { organizerOf: 2 })
+
+  // Пока заявка действует, кнопки удаления нет
+  await org.page.goto('/organizer')
+  await org.page.getByLabel('Поиск').fill(title)
+  await expect(org.page.getByRole('row', { name: title })).toBeVisible()
+  await expect(org.page.getByRole('row', { name: title }).getByRole('button', { name: /Удалить заявку/ })).toHaveCount(0)
+
+  // Автор отзывает заявку
+  await author.page.getByRole('row', { name: title }).getByRole('button', { name: /Отозвать заявку/ }).click()
+  await author.page.getByRole('dialog').getByRole('button', { name: 'Отозвать' }).click()
+  await expect(author.page.getByText('Отозвана')).toBeVisible()
+
+  // Теперь организатор может её удалить, но сначала подтверждение: отмена ничего не меняет
+  await org.page.goto('/organizer')
+  await org.page.getByLabel('Поиск').fill(title)
+  const row = org.page.getByRole('row', { name: title })
+  await row.getByRole('button', { name: /Удалить заявку/ }).click()
+  await org.page.getByRole('dialog').getByRole('button', { name: 'Отмена' }).click()
+  await expect(row).toBeVisible()
+
+  await row.getByRole('button', { name: /Удалить заявку/ }).click()
+  await org.page.getByRole('dialog').getByRole('button', { name: 'Удалить' }).click()
+  await expect(org.page.getByRole('row', { name: title })).toHaveCount(0)
+
+  // У автора заявка тоже исчезла
+  await author.page.goto('/')
+  await expect(author.page.getByText('Заявок пока нет.')).toBeVisible()
+})

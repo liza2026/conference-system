@@ -1,13 +1,14 @@
-import { faArrowLeft, faCheck, faPen, faXmark } from '@fortawesome/free-solid-svg-icons'
+import { faArrowLeft, faCheck, faPen, faTrash, faXmark } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { decideApplication, getOrganizerApplication } from '../api/applications'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { decideApplication, deleteOrganizerApplication, getOrganizerApplication } from '../api/applications'
 import CommentNote from '../components/CommentNote'
 import StatusBadge from '../components/StatusBadge'
 import ThesisView from '../components/ThesisView'
 import type { ModerationDecision } from '../types'
+import ConfirmDialog from '../components/ConfirmDialog'
 
 const DECISIONS: { value: ModerationDecision; label: string; icon: typeof faCheck }[] = [
   { value: 'APPROVED', label: 'Утвердить', icon: faCheck },
@@ -25,6 +26,8 @@ export default function OrganizerApplicationPage() {
   const [decision, setDecision] = useState<ModerationDecision | null>(null)
   const [comment, setComment] = useState('')
   const [formError, setFormError] = useState('')
+  const navigate = useNavigate()
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['organizer-application', id],
@@ -47,6 +50,18 @@ export default function OrganizerApplicationPage() {
         queryClient.invalidateQueries({ queryKey: ['application'] }),
       ])
     },
+  })
+
+  const remove = useMutation({
+    mutationFn: () => deleteOrganizerApplication(Number(id)),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['organizer-applications'] }),
+        queryClient.invalidateQueries({ queryKey: ['applications'] }),
+      ])
+      navigate('/organizer', { replace: true })
+    },
+    onError: () => setConfirmDelete(false),
   })
 
   function choose(chosen: ModerationDecision) {
@@ -97,7 +112,15 @@ export default function OrganizerApplicationPage() {
         <h2>Решение по заявке</h2>
 
         {data.status === 'WITHDRAWN' ? (
-          <p>Заявка отозвана автором, рассматривать её нельзя.</p>
+          <>
+            <p>Заявка отозвана автором, рассматривать её нельзя.</p>
+            {remove.error && <p className="error" role="alert">{remove.error.message}</p>}
+            <p>
+              <button type="button" className="danger" onClick={() => setConfirmDelete(true)}>
+                <FontAwesomeIcon icon={faTrash} /> Удалить заявку
+              </button>
+            </p>
+          </>
         ) : (
           <>
             <div className="decision-options" role="group" aria-label="Решение">
@@ -143,6 +166,16 @@ export default function OrganizerApplicationPage() {
           </>
         )}
       </section>
+      {confirmDelete && (
+        <ConfirmDialog
+          title="Удалить заявку?"
+          message={`Заявка «${data.title}» будет удалена безвозвратно. Авторы больше не увидят её в своём списке.`}
+          confirmLabel="Удалить"
+          busy={remove.isPending}
+          onConfirm={() => remove.mutate()}
+          onCancel={() => setConfirmDelete(false)}
+        />
+      )}
     </div>
   )
 }

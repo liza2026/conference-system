@@ -101,4 +101,15 @@ public class OrganizerApplicationService {
         application.moderate(ApplicationStatus.valueOf(decision.name()), comment, Instant.now());
         return application;
     }
+
+    /** Удаление заявки. Удалять можно только отозванные: действующие и рассмотренные заявки остаются */
+    @Transactional
+    public void deleteWithdrawn(Long organizerId, Long applicationId) {
+        Application application = get(organizerId, applicationId);
+
+        if (application.getStatus() != ApplicationStatus.WITHDRAWN) {
+            throw new ApplicationStateException("Удалить можно только отозванную заявку");
+        }
+        applications.delete(application);
+    }
 }
